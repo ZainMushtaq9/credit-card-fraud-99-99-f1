@@ -1,0 +1,9 @@
+Best model by fraud F1: Random Forest
+Test size n=85443 (fraud in test: 136)
+Random Forest (no resampling) test accuracy: 0.9996
+Random Forest (no resampling) fraud precision: 0.9412 recall: 0.8235 F1: 0.8784
+Random Forest + SMOTE (train only) fraud precision: 0.8561 recall: 0.8750 F1: 0.8655
+Decision Tree fraud F1: 0.7491
+Dummy majority-class accuracy: 0.9984 (fraud recall 0.0)
+Decision Tree 5-fold CV F1 (fraud class, train): 0.7330 std 0.0110
+Split: 70/30, seed 42. SMOTE applied to the training set only, after the split.
