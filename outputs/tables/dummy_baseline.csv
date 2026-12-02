@@ -1,0 +1,2 @@
+model,accuracy,precision_fraud,recall_fraud,f1_fraud
+Dummy majority class,0.9984082955888721,0.0,0.0,0.0

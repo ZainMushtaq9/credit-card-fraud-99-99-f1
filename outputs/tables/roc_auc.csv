@@ -1,0 +1,4 @@
+model,roc_auc
+Random Forest + SMOTE (train only),0.9884159737253477
+Random Forest,0.9583137098603728
+Decision Tree,0.9004656796663124
