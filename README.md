@@ -1,37 +1,41 @@
-# Credit Card Fraud Detection — Clean Split, Honest Numbers
-An ML notebook, with a full 30-cell EDA,
-model training and validation.
-Accuracy is meaningless on this dataset — fraud is 492 of 284,807 transactions (0.17%), so predicting "genuine" for everything scores 0.9984 and catches zero fraud. This run splits 70/30 first (seed 42) and applies SMOTE to the training set only, after the split. The headline number is the fraud F1, not accuracy.
-- **Dataset:** 284,807 transactions — 492 fraud (0.17%), 284,315 genuine
-- **Notebook:** `credit-card-fraud-99-99-f1.ipynb` (43 code cells, 0 markdown cells, executed, no errors)
-- **Full report:** `REPORT.md`
-## Results (verified, test set n=85,443, fraud in test: 136, seed 42)
-| Model | Accuracy | Fraud precision | Fraud recall | Fraud F1 | ROC-AUC |
+# Credit Card Fraud Detection: Accuracy Is Meaningless, Fraud F1 Is the Metric
+
+Detect fraudulent credit-card transactions in 284,807 European card transactions of which only 0.17% are fraud — ranked by fraud F1, not by accuracy, which a do-nothing dummy already scores at 0.9983.
+
+## Results
+
+| Model | Test accuracy | Fraud precision | Fraud recall | Fraud F1 | ROC-AUC |
 |---|---|---|---|---|---|
-| **Random Forest** | **0.9996** | **0.9412** | 0.8235 | **0.8784** | 0.9583 |
-| Random Forest + SMOTE (train only) | 0.9996 | 0.8561 | **0.8750** | 0.8655 | **0.9884** |
-| Decision Tree | 0.9991 | 0.7032 | 0.8015 | 0.7491 | 0.9005 |
-| Dummy majority class | 0.9984 | 0.0000 | 0.0000 | 0.0000 | — |
-Per class (Random Forest): Genuine: precision 0.9997, recall 0.9999, F1 0.9998; Fraud: 0.9412 / 0.8235 / 0.8784. Confusion matrix (test, n=85,443): [[85,300, 7], [24, 112]]. 5-fold CV (Decision Tree, fraud F1, train set): mean **0.7330**, std 0.0110. Most important features: V17 (0.1518), V12 (0.1257), V14 (0.1109), V11 (0.0898), V10 (0.0747).
-## Graphs
-![Target balance](outputs/figures/eda05_target_balance.png)
-![Correlation heatmap](outputs/figures/eda11_correlation_heatmap.png)
-![Fraud rate by amount](outputs/figures/eda20_fraud_rate_amount.png)
-![Confusion matrix](outputs/figures/confusion_matrix_random_forest.png)
-![ROC curve](outputs/figures/roc_curve.png)
-![Feature importance](outputs/figures/feature_importance.png)
-![Learning curve](outputs/figures/learning_curve.png)
-## What's inside
-- `credit-card-fraud-99-99-f1.ipynb` — clean notebook: 43 code cells only (0 markdown cells), 30 EDA code cells (EDA 1–EDA 30), Decision Tree, Random Forest and Random Forest + SMOTE (train only), validation (CV, confusion matrix, ROC, classification report, learning curve)
-- `data/creditcard.csv` — 284,807 transactions (144 MB)
-- `outputs/figures/` — 28 PNG charts
-- `outputs/tables/` — 24 CSV tables (model comparison, CV, classification report, dataset summary, …)
-## How to run
-```bash
-cd 36-credit-card-fraud-99-99-f1
-~/workspace/venv_nb/bin/python -m nbconvert --to notebook --execute \
-credit-card-fraud-99-99-f1.ipynb \
---output credit-card-fraud-99-99-f1.ipynb \
---ExecutePreprocessor.timeout=3600
-```
-Runs in about 1 hour 20 minutes on a shared VM and regenerates `outputs/figures/` and `outputs/tables/`.
+| Extra Trees | 0.9995 | 0.9722 | 0.7394 | 0.8400 | 0.9347 |
+| XGBoost | 0.9995 | 0.9310 | 0.7606 | 0.8372 | 0.9783 |
+| Random Forest | 0.9995 | 0.9623 | 0.7183 | 0.8226 | 0.9318 |
+| Decision Tree | 0.9992 | 0.7812 | 0.7042 | 0.7407 | 0.8519 |
+| Logistic Regression | 0.9733 | 0.0530 | 0.8873 | 0.1000 | 0.9654 |
+
+- Test set: **85,118 held-out transactions** with **142 frauds**: the best model catches **105**, misses **37**, and raises **3 false alarms**.
+- A majority-class dummy scores **0.9983 accuracy** with 0.0 fraud recall — the accuracy column is uninformative on this data.
+- Notebook verdict: **overfitting** — Extra Trees train fraud F1 1.0 against test fraud F1 0.84 (gap 0.16). The best model has no cross-validation score (only the Decision Tree was cross-validated, 0.6768).
+- Threshold check: lowering the decision threshold from 0.5 to 0.3 lifts fraud F1 to **0.8538**.
+- Final live demo in the notebook: **3/3 CORRECT** on the first three held-out test transactions (all genuine).
+
+## Data
+
+European credit-card transactions, September 2013, in `creditcard.csv` (284,807 rows): Time, V1–V28 (PCA components), Amount, Class. Only 492 transactions (0.17%) are fraud. The file is large and is **not** shipped in the repository — place it beside the notebook before running. Missing values 0; 1,081 exact duplicate rows dropped with the Time column; 283,726 rows after cleaning.
+
+![Fraud F1 by model, test set](figures/model-comparison.png)
+
+![Confusion matrix, Extra Trees](figures/confusion-matrix.png)
+
+![Random Forest top 12 feature importances](figures/feature-importance.png)
+
+![Top 12 features by correlation with fraud](figures/correlation-top12.png)
+
+## Files
+
+- `36-credit-card-fraud-99-99-f1-github.ipynb` — the full analysis, 32 code cells, executed with stored outputs (0 errors).
+- `REPORT.md` — the complete report: gap, innovation, methodology, dataset, results, validation, prediction demo, future plan, references, and rerun notes.
+- `figures/` — the notebook's plot outputs: confusion-matrix.png, correlation-top12.png, feature-importance.png, model-comparison.png.
+
+## Rerunning
+
+Python 3.12 with NumPy, pandas, Matplotlib, Seaborn, scikit-learn and XGBoost. Place `creditcard.csv` in the same folder as the notebook and run it top to bottom — it regenerates `results_summary.csv`. All random seeds are fixed (`random_state=42`), so a rerun gives the same numbers.
