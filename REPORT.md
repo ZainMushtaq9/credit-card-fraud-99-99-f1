@@ -1,233 +1,167 @@
-# Credit Card Fraud Detection — Clean Split, Honest Numbers
-## Complete Report
-**Notebook:** `credit-card-fraud-99-99-f1.ipynb` (43 code cells, 0 markdown cells, executed end-to-end, no errors)
-**Date of this report:** 2 December 2026
-**Seed used everywhere:** 42
-**The one thing to know first:** accuracy is meaningless on this dataset. Fraud is 492 of 284,807 transactions (0.17%), so a model that predicts "genuine" for everything scores 0.9984 accuracy and catches zero fraud. This report therefore judges every model on the fraud class — precision, recall and F1 — and the headline number is the fraud F1, not accuracy.
-**Clean split (leakage fix):** the baseline applies resampling before the train/test split, which lets information from the test set leak into training and inflates the score. This run splits 70/30 first (seed 42) and applies SMOTE to the training set only, after the split. The 99.99% F1 figure is not presented as verified here — the best verified fraud F1 in this clean run is 0.8784 (Random Forest, no resampling).
-**No-markdown rebuild (2 December 2026, user rule):** the notebook is 43 code cells only (0 markdown cells), each EDA code cell starting with a short `print("EDA N")` line. It was executed end-to-end and the best verified fraud F1 is 0.8784 (Random Forest, test n=85,443, fraud in test: 136).
----
-## 1. Dataset and model
-| Item | Detail |
+# Credit Card Fraud Detection: Accuracy Is Meaningless, Fraud F1 Is the Metric
+
+## 1. Title
+
+Credit Card Fraud Detection: Accuracy Is Meaningless, Fraud F1 Is the Metric
+
+## 2. Abstract
+
+This project detects fraudulent credit-card transactions in a dataset of 284,807 European card transactions from September 2013, of which only 492 (0.17%) are fraud. The features are 28 anonymised principal components (V1–V28), transaction time and amount. Five models are trained — Logistic Regression, Decision Tree, Random Forest, XGBoost and Extra Trees — on a stratified 70/30 split (198,608 train / 85,118 test).
+
+Extra Trees is best by fraud F1: **0.8400** (fraud precision 0.9722, fraud recall 0.7394, ROC-AUC 0.9347) at test accuracy 0.9995. That accuracy is meaningless — a dummy classifier that predicts "genuine" for every transaction scores 0.9983 and catches zero fraud. The honest story is the fraud table: of 142 frauds in the test set the best model catches 105, misses 37 and raises only 3 false alarms. The notebook's own verdict is **overfitting**: Extra Trees reaches fraud F1 1.0 on a training sample against 0.84 on test. A threshold check shows lowering the decision threshold from 0.5 to 0.3 lifts fraud F1 to 0.8538. The final three-sample demo scores 3/3. The data file is not shipped in the repository.
+
+## 3. Gap
+
+Nearly every fraud-detection write-up leads with accuracy, and on this dataset accuracy is a lie by construction. Fraud is 0.17% of the data, so a model that never detects a single fraud still scores 0.9983. The accuracy column of the results table reads 0.9995 for three different models that differ substantially in what matters — how many frauds they catch and how many false alarms they raise. Logistic Regression looks respectable at 0.9733 accuracy while its fraud precision is 0.0530: it flags almost everything and is wrong 19 times out of 20 when it says "fraud".
+
+What was missing was an evaluation that refuses to headline accuracy: fraud precision, recall and F1 as the primary metrics, a dummy baseline that exposes the 0.9983 floor, a confusion matrix in raw counts, a train-vs-test fraud-F1 gap check, and a threshold sweep, because the operating threshold is a business decision (missed fraud vs false alarms) rather than a model property.
+
+## 4. Innovation
+
+The innovation is the evaluation discipline, applied consistently to all five models:
+
+- **Fraud F1 first.** Models are ranked by fraud F1, not accuracy. The best model is Extra Trees at 0.8400; XGBoost is second at 0.8372 despite the best ROC-AUC (0.9783), and Logistic Regression is last at 0.1000 despite the best fraud recall (0.8873) — its precision of 0.0530 makes it unusable.
+- **A dummy that tells the truth.** The majority-class dummy scores 0.9983 accuracy with 0.0 fraud recall. Every accuracy in the report is read against that floor.
+- **Overfitting measured on the metric that matters.** The notebook computes train fraud F1 on a sample (1.0) against test fraud F1 (0.84) and prints its own verdict: overfitting, gap 0.16. The headline model is not presented as clean.
+- **Threshold sweep on the best model.** Four thresholds (0.3, 0.5, 0.7, 0.9) are tested on the best model's probabilities; 0.3 gives the best fraud F1 (0.8538) by trading a little precision (0.9407) for recall (0.7817).
+
+## 5. Methodology
+
+1. **Load** `creditcard.csv` (284,807 rows × 31 columns): Time, V1–V28 (PCA-transformed features), Amount, Class (0 genuine, 1 fraud).
+2. **Explore**: dtypes, missing values (0 in every column), exact duplicates (1,081 rows, 0.38%), descriptive statistics, class balance (genuine 284,315, fraud 492; fraud share 0.0017), Amount and V-feature means by class, fraud rate by amount band and by V10/V14 sign, and correlations with the fraud class.
+3. **Clean**: drop exact duplicate rows and the `Time` column (a record identifier, not a fraud signal). Rows before cleaning 284,807, after cleaning 283,726; fraud rows after cleaning 473 (share 0.00167); missing values after cleaning 0.
+4. **Split**: stratified 70/30 split, `random_state=42`: train 198,608 rows, test 85,118 rows; train target rate 0.0017, test target rate 0.0017.
+5. **Train** five models, all `random_state=42`: Logistic Regression (with StandardScaler); Decision Tree (`class_weight="balanced"`); Random Forest (100 trees); XGBoost (100 trees, log-loss objective); Extra Trees (100 trees). Features are the 28 PCA components plus Amount (29 columns after dropping Time).
+6. **Validate** with 3-fold stratified cross-validation of fraud F1 — run only for the Decision Tree, on a 60,000-row training subsample (folds 0.6667, 0.7368, 0.6269; mean 0.6768, std 0.0455). The best model (Extra Trees) has no cross-validation score; that gap is flagged in Section 8.
+7. **Evaluate** on the 85,118 held-out test rows: accuracy, fraud precision, recall, F1 and ROC-AUC per model, classification report and confusion matrix for the best model, Random Forest feature importance (top 12), train-vs-test fraud-F1 gap for the best model, majority-class dummy baseline, fraud caught/missed counts, and a four-threshold sweep on the best model's probabilities. All metrics are saved to `results_summary.csv`.
+
+## 6. Dataset
+
+European credit-card transactions from September 2013 (two days). The 28 V-features are principal components, so their original meaning is anonymised; only Amount and Time are given in the clear. The file is large and is **not** shipped in the repository; the notebook loads the local file `creditcard.csv` placed beside it.
+
+| Item | Value |
 |---|---|
-| Dataset used | Credit Card Fraud Detection — 284,807 transactions, 492 fraud (0.17%) |
-| Models | Decision Tree, Random Forest (100 trees), Random Forest + SMOTE (train only), plus a dummy majority-class baseline |
-| Split | 70/30 stratified, seed 42 → train 199,364 (fraud 356), test 85,443 (fraud 136) |
-| Resampling | SMOTE applied to the training set only, after the split (clean — no leakage) |
-| Features | Time, V1–V28 (PCA components), Amount (scaled to Normalized_Amount with a scaler fitted on train only) |
----
-## 2. Dataset
-| Item | Detail |
-|---|---|
-| Local copy in this repo | `data/creditcard.csv` (144 MB, 284,807 rows) |
-| Rows | **284,807** |
-| Target | `Class`: **genuine 284,315 (99.83%)**, **fraud 492 (0.17%)** |
-| Columns | 31: Time, V1–V28, Amount, Class |
+| File | `creditcard.csv` (284,807 rows × 31 columns) |
+| Transactions | 284,807 |
+| Genuine | 284,315 (99.83%) |
+| Fraud | 492 (0.17%) |
+| Features | V1–V28 (PCA components), Amount; Time dropped |
 | Missing values | 0 |
-| Duplicated rows | 0 (checked on all columns) |
-| Train / test split | 70/30 stratified, seed 42 → train **199,364** (fraud 356), test **85,443** (fraud 136) |
-| Time | Seconds since the first transaction, 0–172,792 (about 2 days) |
-| Amount | Mean $88.35, median $22.00, max $25,691.16; genuine median $22.00 vs fraud median $9.25; fraud mean $122.21 vs genuine mean $88.29 |
-| V1–V28 | PCA-transformed features, already centred (means ≈ 0) |
----
-## 3. EDA summary — 30 cells
-The notebook contains **exactly 30 EDA code cells**, each as a code cell only (no markdown heading — the notebook has 0 markdown cells). Each EDA code cell starts with a short `print("EDA N")` line so the numbering is visible from the code alone. Every cell produces a real output (table or chart). All EDA cells work on a copy of the data, so they cannot change the training data or the results.
-| # | EDA cell | What it shows | Key finding |
-|---|---|---|---|
-| 1 | Column types | Shape, dtypes | 284,807 × 31; all float64 except Class (int64) |
-| 2 | First 10 rows | Table head | V-features centred near 0; Amount varies widely |
-| 3 | Last 10 rows | Table tail | Nothing unusual at the end |
-| 4 | Numeric statistics | `describe()` | Amount std $250.12; V1 std 1.96, V28 std 0.33 |
-| 5 | Target balance | Counts, % and pie chart | Genuine 284,315 (99.83%) vs fraud 492 (0.17%) |
-| 6 | Missing values | Missing/zero counts | 0 missing in every column |
-| 7 | Unique values | Unique counts per column | Class has 2 values; Time has 48,263 unique values |
-| 8 | Histograms V1–V10 | Distributions | V-features roughly bell-shaped, heavy tails |
-| 9 | Outliers (IQR) | Outlier counts per column | V-features have many IQR outliers (heavy tails) |
-| 10 | Correlation matrix | Correlations among all features | V17, V14, V12 correlate most with Class |
-| 11 | Correlation heatmap | Heatmap | V-features are nearly uncorrelated with each other (PCA) |
-| 12 | Amount by class | Distributions + table | Fraud median $9.25 vs genuine $22.00; fraud mean higher ($122.21 vs $88.29) |
-| 13 | Time by class | Distributions | Fraud is spread across the 2 days, slightly denser early |
-| 14 | V1 boxplot by class | Boxplot | Fraud V1 mean −4.77 vs genuine 0.01 |
-| 15 | V2 boxplot by class | Boxplot | Fraud V2 mean 3.62 vs genuine −0.01 |
-| 16 | V3 boxplot by class | Boxplot | Fraud V3 mean −7.03 vs genuine 0.01 |
-| 17 | V4 boxplot by class | Boxplot | Fraud V4 mean 4.54 vs genuine −0.01 |
-| 18 | V5 boxplot by class | Boxplot | Fraud V5 mean −1.79 vs genuine 0.01 (approx.) |
-| 19 | Group means by class | Mean of every feature per class | V17, V14, V12, V10 differ most between classes |
-| 20 | Fraud rate by amount band | Rates per band | Lowest $10–25 (0.05%); highest $500–1,000 (0.42%); ≤$10 band holds the most fraud cases (222) |
-| 21 | Fraud rate by hour band | Rates per 6-hour band | Night 00–05: 0.52% (124/23,934) — four times the evening rate (0.12%) |
-| 22 | Feature correlation with Class | Ranked correlations | V17 −0.3265, V14 −0.3025, V12 −0.2606, V10 −0.2169 — all negative, all modest |
-| 23 | Top features by class | Distributions of V17/V14/V12/V10 | Fraud means: V17 −6.67, V14 −6.97, V12 −6.26, V10 −5.68 (genuine ≈ 0.01) |
-| 24 | Amount percentiles | Quantiles by class | Genuine p99 $1,016.97, max $25,691.16; fraud p99 $1,357.43, max $2,125.87 |
-| 25 | V17 by class | Distribution | Fraud V17 is shifted far negative |
-| 26 | V14 by class | Distribution | Fraud V14 is shifted far negative |
-| 27 | V12 by class | Distribution | Fraud V12 is shifted far negative |
-| 28 | V10 by class | Distribution | Fraud V10 is shifted far negative |
-| 29 | V means by class | Mean V1–V28 per class | The same four features (V17, V14, V12, V10) stand out |
-| 30 | Dataset overview | Summary table | 284,807 rows, 492 fraud, fraud share 0.0017 |
-**Main EDA conclusions:** fraud is rare (0.17%) and the signal is concentrated in a few PCA features — V17, V14, V12 and V10 are strongly shifted for fraud (means near −6 to −7 against ≈ 0 for genuine) and carry the highest correlations with the label (up to −0.33). Fraud also clusters at night (0.52% of night transactions vs 0.12% in the evening) and in small amounts (222 of 492 frauds are ≤$10). No single feature separates the classes, so a tree ensemble is the right tool.
----
-## 4. Models
-| Step | Settings |
-|---|---|
-| Split | 70/30 stratified, `random_state=42` → train 199,364, test 85,443 |
-| Scaling | `StandardScaler` fitted on the training set only, applied to Amount → `Normalized_Amount` (the V-features are already centred) |
-| Decision Tree | `DecisionTreeClassifier(random_state=42)` |
-| Random Forest | `RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=2)` |
-| Random Forest + SMOTE | SMOTE applied to the training set only (after the split), then the same Random Forest — this is the clean version of the baseline's resampled model |
-| Dummy baseline | `DummyClassifier(strategy="most_frequent")` — predicts genuine for everything |
----
-## 5. Results accuracy
-"Verified" is what this project measured by running the code with the clean split (test set n=85,443, fraud in test: 136, seed 42). **The best verified fraud F1 is 0.8784 (Random Forest, no resampling).** Accuracy is reported for completeness only — the dummy majority-class model scores 0.9984 accuracy with fraud recall 0.0, which shows why accuracy is meaningless here.
-| Model | Test accuracy | Fraud precision | Fraud recall | Fraud F1 | Macro F1 | ROC-AUC |
+| Exact duplicate rows (raw) | 1,081 (0.38%) |
+| Rows after cleaning | 283,726 (fraud 473, share 0.00167) |
+| Majority-class baseline accuracy | 0.9983 |
+| Train / test rows | 198,608 / 85,118 (fraud 142 in test) |
+
+Fraud looks different from genuine transactions on the PCA features: mean V14 is −6.836 for fraud against 0.012 for genuine; V10 −5.453 against 0.008; V3 −6.730 against 0.013; V4 4.473 against −0.010. Mean Amount is 123.87 for fraud against 88.41 for genuine. Fraud rate is highest in the smallest amount band (0–1: 0.0051) and the largest (500+: 0.0037), and lowest at 10–50 (0.0006). Strongest correlations with fraud: V17 −0.313, V14 −0.293, V12 −0.251, V10 −0.207, V16 −0.187, V3 −0.182.
+
+![Top 12 features by correlation with fraud](figures/correlation-top12.png)
+
+## 7. Results
+
+All numbers below come from the executed notebook outputs and `results_summary.csv`. Nothing is estimated or rounded beyond the decimals shown.
+
+### Model comparison (test set, n = 85,118; fraud n = 142)
+
+| Model | Test accuracy | Fraud precision | Fraud recall | Fraud F1 | ROC-AUC | CV fraud F1 |
 |---|---|---|---|---|---|---|
-| **Random Forest** | **0.9996** | **0.9412** | 0.8235 | **0.8784** | 0.9391 | 0.9583 |
-| Random Forest + SMOTE (train only) | 0.9996 | 0.8561 | **0.8750** | 0.8655 | 0.9326 | **0.9884** |
-| Decision Tree | 0.9991 | 0.7032 | 0.8015 | 0.7491 | 0.8744 | 0.9005 |
-| Dummy majority class | 0.9984 | 0.0000 | 0.0000 | 0.0000 | — | — |
-Full table: `outputs/tables/model_comparison.csv`.
-Per-class results, Random Forest (test set, n=85,443):
-| Class | Precision | Recall | F1 | Support |
+| Extra Trees | 0.9995 | 0.9722 | 0.7394 | 0.8400 | 0.9347 | — |
+| XGBoost | 0.9995 | 0.9310 | 0.7606 | 0.8372 | 0.9783 | — |
+| Random Forest | 0.9995 | 0.9623 | 0.7183 | 0.8226 | 0.9318 | — |
+| Decision Tree | 0.9992 | 0.7812 | 0.7042 | 0.7407 | 0.8519 | 0.6768 |
+| Logistic Regression | 0.9733 | 0.0530 | 0.8873 | 0.1000 | 0.9654 | — |
+
+Best model by fraud F1: **Extra Trees (0.8400)**. The accuracy column is uninformative — three models round to 0.9995 — and the dummy baseline is 0.9983. Logistic Regression has the best fraud recall (0.8873) and the worst fraud F1 (0.1000): it catches fraud by flagging far too much genuine traffic.
+
+![Fraud F1 by model, test set](figures/model-comparison.png)
+
+### Classification report — Extra Trees, test set (n = 85,118)
+
+| Class | Precision | Recall | F1-score | Support |
 |---|---|---|---|---|
-| Genuine (0) | 0.9997 | 0.9999 | 0.9998 | 85,307 |
-| Fraud (1) | 0.9412 | 0.8235 | 0.8784 | 136 |
-Full table: `outputs/tables/classification_report.csv`.
-Per-class results, Random Forest + SMOTE (train only):
-| Class | Precision | Recall | F1 | Support |
-|---|---|---|---|---|
-| Genuine (0) | 0.9998 | 0.9998 | 0.9998 | 85,307 |
-| Fraud (1) | 0.8561 | 0.8750 | 0.8655 | 136 |
-Full table: `outputs/tables/classification_report_smote.csv`.
-SMOTE trades precision for recall: it catches 7 more frauds (119 vs 112 of 136) but makes more false alarms, so its fraud F1 (0.8655) is slightly below the plain Random Forest (0.8784). Resampling did not help on this split — the honest result is that the plain forest wins. The 99.99% F1 figure is not reached by this clean run, and the gap is explained by the leakage fix (Section 8).
----
-## 6. Model validation
-### 6.1 5-fold cross-validation (Decision Tree, fraud F1, training set)
-`StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`, `cross_val_score` on the training set (n=199,364). Full table: `outputs/tables/cv_table.csv`.
-| Fold | 1 | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|---|
-| Fraud F1 | 0.7432 | 0.7333 | 0.7465 | 0.7172 | 0.7248 |
-**Mean 0.7330, std 0.0110.** The tree's test fraud F1 (0.7491) sits just above the CV mean, so the test number is not a lucky split.
-### 6.2 Confusion matrix (Random Forest, test set, n=85,443; rows = true, columns = predicted)
-| | Predicted genuine | Predicted fraud |
-|---|---|---|
-| **True genuine** | **85,300** | 7 |
-| **True fraud** | 24 | **112** |
-Chart: `outputs/figures/confusion_matrix_random_forest.png`. Only 7 false alarms in 85,307 genuine transactions, at the cost of 24 missed frauds (112 of 136 caught).
-### 6.3 ROC-AUC
-| Model | ROC-AUC |
+| genuine (0) | 0.9996 | 1.0000 | 0.9998 | 84,976 |
+| fraud (1) | 0.9722 | 0.7394 | 0.8400 | 142 |
+| **Accuracy** | | | **0.9995** | **85,118** |
+| Macro avg | 0.9859 | 0.8697 | 0.9199 | 85,118 |
+| Weighted avg | 0.9995 | 0.9995 | 0.9995 | 85,118 |
+
+Confusion matrix (rows true, columns predicted): genuine correctly identified 84,973, genuine misflagged 3; fraud missed 37, fraud caught 105. In operational terms: **142 frauds in test, 105 caught, 37 missed, 3 false alarms.**
+
+![Confusion matrix, Extra Trees](figures/confusion-matrix.png)
+
+### Threshold check (Extra Trees probabilities, test set)
+
+| Threshold | Fraud precision | Fraud recall | Fraud F1 |
+|---|---|---|---|
+| 0.3 | 0.9407 | 0.7817 | 0.8538 |
+| 0.5 | 0.9725 | 0.7465 | 0.8446 |
+| 0.7 | 0.9780 | 0.6268 | 0.7639 |
+| 0.9 | 1.0000 | 0.3662 | 0.5361 |
+
+Threshold 0.3 beats the default 0.5 on fraud F1 (0.8538 vs 0.8446) by catching 6 more frauds (recall 0.7817 vs 0.7465) at the cost of a few more false alarms. Threshold 0.9 is precise and useless: it catches only 36.62% of frauds.
+
+### Feature importance (Random Forest, top 12)
+
+| Feature | Importance |
 |---|---|
-| Random Forest + SMOTE (train only) | **0.9884** |
-| Random Forest | 0.9583 |
-| Decision Tree | 0.9005 |
-Chart: `outputs/figures/roc_curve.png`. SMOTE ranks fraud best overall (0.9884) even though its F1 at the default 0.5 threshold is slightly lower — a lower threshold would trade some of that ranking for recall.
-### 6.4 Classification report (test set)
-Full tables: `outputs/tables/classification_report.csv` (Random Forest) and `outputs/tables/classification_report_smote.csv` (SMOTE). See Section 5 for the per-class numbers. Macro-average precision/recall/F1 for the Random Forest are 0.9704/0.9117/0.9391.
-### 6.5 Most important features (Random Forest)
-Full table: `outputs/tables/feature_importance.csv`.
-Chart: `outputs/figures/feature_importance.png`.
-| Rank | Feature | Importance |
-|---|---|---|
-| 1 | V17 | 0.1518 |
-| 2 | V12 | 0.1257 |
-| 3 | V14 | 0.1109 |
-| 4 | V11 | 0.0898 |
-| 5 | V10 | 0.0747 |
-The same features the EDA flagged (V17, V12, V14, V10) dominate the forest, which agrees with the correlation ranking.
-### 6.6 Learning curve (Decision Tree, fraud F1, 3-fold)
-Full table: `outputs/tables/learning_curve.csv`.
-Chart: `outputs/figures/learning_curve.png`.
-| Training examples | Training F1 | Validation F1 |
-|---|---|---|
-| 26,581 | 1.0000 | 0.6458 |
-| 62,024 | 1.0000 | 0.7164 |
-| 97,466 | 1.0000 | 0.6687 |
-| 132,909 | 1.0000 | 0.7252 |
-Training F1 is 1.0 at every size — the unpruned tree memorises the training set — while validation F1 rises slowly (0.6458 → 0.7252). The tree is overfitting; the forest's bagging is what lifts the fraud F1 to 0.8784.
----
-## 7. Graphs and tables
-All files are generated by running the notebook. Figures are PNG (120 dpi); tables are CSV.
-### Figures — `outputs/figures/` (28 files)
-| File | Content |
-|---|---|
-| `eda05_target_balance.png` | Label pie chart (99.83% vs 0.17%) |
-| `eda08_histograms_v1_v10.png` | Histograms of V1–V10 |
-| `eda09_boxplots.png` | Boxplots of all features |
-| `eda11_correlation_heatmap.png` | Correlation heatmap |
-| `eda12_amount_by_class.png` | Amount distribution by class |
-| `eda13_time_by_class.png` | Time distribution by class |
-| `eda14_box_by_class.png` | V1 boxplot by class |
-| `eda15_box_by_class.png` | V2 boxplot by class |
-| `eda16_box_by_class.png` | V3 boxplot by class |
-| `eda17_box_by_class.png` | V4 boxplot by class |
-| `eda18_box_by_class.png` | V5 boxplot by class |
-| `eda19_group_means.png` | Mean of every feature by class |
-| `eda20_fraud_rate_amount.png` | Fraud rate by amount band |
-| `eda21_fraud_rate_hour.png` | Fraud rate by hour band |
-| `eda22_feature_target_corr.png` | Feature correlation with Class |
-| `eda23_top_features_dist.png` | Distributions of V17/V14/V12/V10 by class |
-| `eda24_amount_box.png` | Amount boxplot by class |
-| `eda25_v17_by_class.png` | V17 distribution by class |
-| `eda26_v14_by_class.png` | V14 distribution by class |
-| `eda27_v12_by_class.png` | V12 distribution by class |
-| `eda28_v10_by_class.png` | V10 distribution by class |
-| `eda29_v_means_by_class.png` | Mean V1–V28 by class |
-| `confusion_matrix_decision_tree.png` | Confusion matrix, Decision Tree (test set, n=85,443) |
-| `confusion_matrix_random_forest.png` | Confusion matrix, Random Forest (test set, n=85,443) |
-| `confusion_matrix_random_forest_plus_smote_train_only.png` | Confusion matrix, Random Forest + SMOTE (test set, n=85,443) |
-| `roc_curve.png` | ROC curves, all three models |
-| `feature_importance.png` | Feature importance, Random Forest |
-| `learning_curve.png` | Learning curve, Decision Tree (fraud F1) |
-### Tables — `outputs/tables/` (24 files)
-| File | Content |
-|---|---|
-| `dataset_summary.csv` | Descriptive statistics of all columns |
-| `target_distribution.csv` | Label counts and percentages |
-| `missing_zero_counts.csv` | Missing values per column |
-| `eda01_dtypes.csv` | Column types |
-| `eda07_unique_values.csv` | Unique value counts per column |
-| `eda12_amount_by_class.csv` | Amount statistics by class |
-| `eda20_fraud_rate_by_amount_band.csv` | Fraud rate by amount band |
-| `eda21_fraud_rate_by_hour_band.csv` | Fraud rate by hour band |
-| `eda22_feature_target_corr.csv` | Feature correlation with Class |
-| `eda23_top_features_by_class.csv` | Top-feature statistics by class |
-| `eda24_amount_percentiles.csv` | Amount quantiles by class |
-| `eda30_dataset_overview.csv` | Dataset overview |
-| `correlation_matrix.csv` | Correlation matrix |
-| `outliers_iqr.csv` | IQR outlier counts per column |
-| `group_means_by_target.csv` | Mean of every feature by class |
-| `model_comparison.csv` | Accuracy, fraud precision/recall/F1, macro F1, ROC-AUC — all models |
-| `cv_table.csv` | 5-fold CV fraud F1 per fold (Decision Tree, train set) |
-| `classification_report.csv` | Precision, recall, F1 per class (Random Forest) |
-| `classification_report_smote.csv` | Precision, recall, F1 per class (Random Forest + SMOTE) |
-| `learning_curve.csv` | Training / validation fraud F1 by training-set size |
-| `roc_auc.csv` | ROC-AUC per model |
-| `confusion_matrix.csv` | Confusion matrix counts (Random Forest) |
-| `dummy_baseline.csv` | Majority-class dummy accuracy and fraud metrics |
-### Other files in this folder
-| File | Content |
-|---|---|
-| `credit-card-fraud-99-99-f1.ipynb` | **The new notebook** — 43 code cells, 0 markdown cells, executed, no errors |
-| `data/creditcard.csv` | 284,807 transactions (144 MB) |
-| `REPORT.md` | This report |
-| `README.md` | Short README with how to run and the results table |
----
-## 8. Limitations
-1. **The 99.99% F1 is not verified.** The clean run (split first, SMOTE on train only) reaches fraud F1 0.8784 at best. The gap is expected: resampling before the split leaks test information into training, which inflates the score. This run reports the honest number.
-2. **Accuracy is meaningless here.** The dummy model scores 0.9984 accuracy and catches no fraud. Judge this notebook by fraud precision/recall/F1 and ROC-AUC, not accuracy.
-3. **Only 136 frauds in the test set.** One fraud is worth 0.007 in recall, so the fraud F1 moves in visible steps; the 5-fold CV mean (0.7330 for the tree) is the more stable estimate for the tree, and the forest's advantage is consistent across folds of the same pattern.
-4. **SMOTE did not help.** On this split, SMOTE raises fraud recall (0.8235 → 0.8750) but lowers precision (0.9412 → 0.8561), so fraud F1 falls (0.8784 → 0.8655). Resampling is not a free win.
-5. **No cost model.** The report treats a false alarm and a missed fraud as equally bad in F1. In production, a missed fraud usually costs far more than a false alarm, so the threshold should be tuned to the real costs.
-6. **PCA features are anonymous.** V1–V28 are transformed features, so the model cannot explain a decision in business terms (which merchant, which channel, which device).
-7. **Two days of data.** The data covers about 2 days, so there is no way to check whether the patterns hold over weeks or months.
----
-## 9. How to run
-```bash
-# 1. Go to this folder
-cd 36-credit-card-fraud-99-99-f1
-# 2. Use the project Python environment (scikit-learn, imbalanced-learn, pandas, matplotlib, seaborn, nbconvert)
-~/workspace/venv_nb/bin/python -m nbconvert --to notebook --execute \
-credit-card-fraud-99-99-f1.ipynb \
---output credit-card-fraud-99-99-f1.ipynb \
---ExecutePreprocessor.timeout=3600
-```
-The notebook reads `data/creditcard.csv` (shipped in this folder). Running it regenerates all files under `outputs/figures/` and `outputs/tables/`. Runtime is about 1 hour 20 minutes on a shared VM (the Random Forest on ~199k rows and the SMOTE Random Forest on ~398k rows are the slowest parts).
----
+| V10 | 0.1669 |
+| V14 | 0.1314 |
+| V4 | 0.1305 |
+| V12 | 0.1076 |
+| V11 | 0.0845 |
+| V17 | 0.0562 |
+| V3 | 0.0553 |
+| V7 | 0.0485 |
+| V16 | 0.0405 |
+| V2 | 0.0195 |
+| V9 | 0.0133 |
+| V19 | 0.0126 |
+
+V10, V14 and V4 carry the model — the same three features whose class means differ most sharply in Section 6.
+
+![Random Forest top 12 feature importances](figures/feature-importance.png)
+
+## 8. Validation
+
+- **Cross-validation:** only the Decision Tree was cross-validated — 3-fold fraud F1 on a 60,000-row training subsample: folds 0.6667, 0.7368, 0.6269; mean 0.6768, std 0.0455; against a Decision Tree test fraud F1 of 0.7407. **Flag for the final sweep: the best model (Extra Trees, fraud F1 0.8400) has no cross-validation score at all**, and neither do XGBoost, Random Forest or Logistic Regression. The 0.8400 rests on a single 85,118-row test set, not on repeated folds.
+- **Train/test gap:** Extra Trees train fraud F1 (sample) 1.0, test fraud F1 0.84, gap 0.16. The notebook's own verdict is **overfitting**. A training F1 of 1.0 means the trees memorised the training frauds; the 0.84 is the honest number.
+- **Overfit / underfit verdict:** overfitting for the best model, by its own printed verdict. The gap is on fraud F1, the metric that matters, and it is large (0.16). Logistic Regression shows the opposite failure: it underfits the precision side, with fraud precision 0.0530.
+- **Dummy baseline:** majority-class dummy test accuracy 0.9983, fraud recall 0.0. The best model's accuracy of 0.9995 is only 0.0012 above the dummy. Read fraud F1 (0.84), not accuracy.
+- **Honest reading of 0.8400:** the F1 is real on this test set, but it is a single-split number from an overfitting model with no cross-validation, on 142 test frauds. With 37 frauds missed, the recall of 0.7394 is the operational weakness: more than a quarter of frauds get through.
+- **Data quality:** 0 missing values; 1,081 exact duplicate rows in the raw file were dropped with the Time column; dropping Time exposes further rows identical on the remaining columns.
+
+## 9. Final prediction demo
+
+The last notebook cell runs the best model (Extra Trees, fraud F1 0.8400) live on the first three held-out test transactions, taken in order, with the true label next to each prediction:
+
+| Row | Predicted | True | Verdict |
+|---|---|---|---|
+| 1 | 0 (genuine) | 0 (genuine) | CORRECT |
+| 2 | 0 (genuine) | 0 (genuine) | CORRECT |
+| 3 | 0 (genuine) | 0 (genuine) | CORRECT |
+
+**Correct: 3 / 3.** (The first three test rows are all genuine, so this demo checks the model on ordinary traffic only — it says nothing about fraud detection. The fraud numbers in Section 7 are the evidence.)
+
+## 10. Future plan
+
+1. **Cross-validate the best model:** run stratified cross-validation of fraud F1 for Extra Trees and XGBoost — the current 0.8400 has no CV behind it, and that is the first gap to close.
+2. **Fix the overfitting:** limit tree depth, require larger leaf samples, or prune; re-measure the train fraud F1 until the train–test gap is well under 0.16.
+3. **Handle the imbalance properly:** compare class-weighted and resampled training (SMOTE or balanced subsampling) against the current plain training, judged on fraud F1 and on fraud recall at a fixed false-alarm budget.
+4. **Tune the threshold as a decision:** pick the operating threshold from a cost model (cost of a missed fraud vs cost of a false alarm) rather than from F1 alone; 0.3 already beats 0.5 on F1.
+5. **Use the Time column honestly:** test whether time-of-day or transaction-order features add signal without leaking the future — the current notebook drops Time outright, which is safe but may discard information.
+6. **Calibrate probabilities:** the threshold sweep assumes the model's probabilities are meaningful; check calibration before deploying any threshold below 0.5.
+
+## 11. References
+
+- Credit-card fraud dataset — European card transactions, September 2013, 284,807 rows: Time, V1–V28 (PCA components), Amount, Class. The file is large and is **not** shipped in the repository; the notebook loads the local file `creditcard.csv`. (Data provenance; no external notebook or author is referenced here.)
+- Scikit-learn — LogisticRegression, DecisionTreeClassifier, RandomForestClassifier, ExtraTreesClassifier, StratifiedKFold cross-validation, classification metrics.
+- XGBoost — XGBClassifier (gradient-boosted trees).
+- NumPy / pandas / Matplotlib / Seaborn — numerical work, data handling and figures.
+
+## 12. Reproducibility
+
+- **Notebook:** `36-credit-card-fraud-99-99-f1-github.ipynb` — 32 code cells, all executed with stored outputs (execution counts 1–32, 0 errors). Run top to bottom; it regenerates `results_summary.csv` from `creditcard.csv`.
+- **Files needed in the same folder:** `creditcard.csv` (284,807 rows, 31 columns). The notebook loads a local file only — no download step and no external data path. The data file is not shipped in the repository; place it beside the notebook before running.
+- **Environment:** Python 3.12 with NumPy, pandas, Matplotlib, Seaborn, scikit-learn and XGBoost. Random seeds are fixed (`random_state=42`) for the split, the tree, the forests, XGBoost and the cross-validation folds, so a rerun gives the same numbers.
+- **Split rule (exact):** stratified 70/30 split, `random_state=42`; train 198,608 rows, test 85,118 rows; fraud 142 in test. Exact duplicates and the `Time` column are dropped before the split.
+- **Expected outputs:** Extra Trees fraud F1 0.8400 (precision 0.9722, recall 0.7394), test accuracy 0.9995, dummy accuracy 0.9983, overfitting verdict (train fraud F1 1.0 vs test 0.84); threshold 0.3 fraud F1 0.8538; final demo 3/3 CORRECT.
+- **Figures:** the notebook was executed with the Matplotlib Agg backend, so its `plt.show()` calls stored no image outputs. The four figures in `figures/` were therefore plotted afterwards from the notebook's stored numeric outputs and `results_summary.csv` (fraud F1 by model from the five test scores; confusion matrix from the stored [[84973, 3], [37, 105]]; feature importances and correlations from the stored printed values). No number in any figure differs from the stored outputs.
